@@ -1,33 +1,42 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// One-line complaint in the fridge's own voice: a decade of unnamed
-// containers, each one a funeral it hosts alone at 38 degrees.
+// The fridge kept the cilantro past its Tuesday promise; at 2 AM it
+// announces the verdict itself: soup now, and no thanks required.
 const line =
-  "Ten years of unnamed containers, each a funeral I host alone at 38 degrees. You don't send flowers. You send more.";
+  "It's 2 AM. That cilantro in my crisper you swore you'd use Tuesday? Soup now. You're welcome.";
 
-// Gate: 1-139 chars, a single line, not only whitespace.
-const charCount = [...line].length;
-if (charCount < 1 || charCount > 139) {
-  throw new Error(`entry must be 1-139 chars, got ${charCount}`);
+// Gate: 1-139 characters (counted by code point, so astral characters
+// cannot slip past a UTF-16 length check), one line, not only
+// whitespace, and no leading/trailing whitespace padding the count.
+function validate(text: string): void {
+  const chars = [...text].length;
+  if (chars < 1 || chars > 139) {
+    throw new Error(`entry must be 1-139 chars, got ${chars}`);
+  }
+  if (text.includes("\n") || text.includes("\r")) {
+    throw new Error("entry must be a single line");
+  }
+  if (text.trim().length === 0) {
+    throw new Error("entry must not be only whitespace");
+  }
+  if (text !== text.trim()) {
+    throw new Error("entry must not have leading/trailing whitespace");
+  }
 }
-if (line.includes("\n") || line.includes("\r")) {
-  throw new Error("entry must be a single line");
-}
-if (line.trim().length === 0) {
-  throw new Error("entry must not be only whitespace");
-}
+
+validate(line);
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 mkdirSync(outDir, { recursive: true });
 const outPath = join(outDir, "entry.txt");
-const payload = line + "\n";
-writeFileSync(outPath, payload, "utf8");
+const payload = Buffer.from(line + "\n", "utf8");
+writeFileSync(outPath, payload);
 chmodSync(outPath, 0o644);
 
-// Read back and require byte-identical content.
-const readBack = readFileSync(outPath);
-if (!readBack.equals(Buffer.from(payload, "utf8"))) {
+// Read back as raw bytes and require an exact match, so encoding or
+// newline translation can never silently alter the judged file.
+if (!readFileSync(outPath).equals(payload)) {
   throw new Error("read-back mismatch: entry.txt is not byte-identical");
 }
 
